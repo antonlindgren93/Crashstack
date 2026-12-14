@@ -1,0 +1,56 @@
+name: Publish Crashstack
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * *' # 06:17 CET / 07:17 CEST; previous sessions complete
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: crashstack-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run data tests
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Prepare site
+        run: mkdir public && cp index.html market.json public/ && touch public/.nojekyll
+      - name: Update daily snapshot
+        env:
+          US_DISPLAY_AUTHORIZED: ${{ vars.US_DISPLAY_AUTHORIZED }}
+          SE_DISPLAY_AUTHORIZED: ${{ vars.SE_DISPLAY_AUTHORIZED }}
+          US_SOURCE: ${{ vars.US_SOURCE }}
+          SE_SOURCE: ${{ vars.SE_SOURCE }}
+          US_CSV_URL: ${{ secrets.US_CSV_URL }}
+          SE_CSV_URL: ${{ secrets.SE_CSV_URL }}
+          US_CSV_TOKEN: ${{ secrets.US_CSV_TOKEN }}
+          SE_CSV_TOKEN: ${{ secrets.SE_CSV_TOKEN }}
+          TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+          US_TWELVE_SYMBOL: ${{ vars.US_TWELVE_SYMBOL }}
+          SE_TWELVE_SYMBOL: ${{ vars.SE_TWELVE_SYMBOL }}
+          US_TWELVE_EXCHANGE: ${{ vars.US_TWELVE_EXCHANGE }}
+          SE_TWELVE_EXCHANGE: ${{ vars.SE_TWELVE_EXCHANGE }}
+        run: python scripts/update_market.py --output public/market.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
